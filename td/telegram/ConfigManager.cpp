@@ -712,7 +712,8 @@ class ConfigRecoverer final : public Actor {
     if (close_flag_) {
       return;
     }
-    // automatic datacenter discovery is disabled; only built-in datacenter options are used
+    // automatic datacenter discovery is disabled; datacenter options come only from the built-in list,
+    // help.getConfig and updateDcOptions/DC_UPDATE pushed by the server
     if (true) {
       return;
     }
@@ -869,7 +870,11 @@ ConfigManager::ConfigManager(ActorShared<> parent) : parent_(std::move(parent)) 
 
 void ConfigManager::start_up() {
   config_recoverer_ = create_actor<ConfigRecoverer>("Recoverer", create_reference());
-  send_closure(config_recoverer_, &ConfigRecoverer::on_dc_options_update, load_dc_options_update());
+  auto dc_options_update = load_dc_options_update();
+  if (!dc_options_update.dc_options.empty()) {
+    send_closure(G()->connection_creator(), &ConnectionCreator::on_dc_options_update, dc_options_update);
+  }
+  send_closure(config_recoverer_, &ConfigRecoverer::on_dc_options_update, std::move(dc_options_update));
 
   auto expire_time = load_config_expire_time();
   auto auth_manager = G()->td().get_actor_unsafe()->auth_manager_.get();
@@ -1014,10 +1019,10 @@ void ConfigManager::set_content_settings(bool ignore_sensitive_content_restricti
 }
 
 void ConfigManager::on_dc_options_update(DcOptions dc_options) {
-  // datacenter options from updateDcOptions and DC_UPDATE push notifications are ignored
-  dc_options = DcOptions();
   save_dc_options_update(dc_options);
   if (!dc_options.dc_options.empty()) {
+    // automatic datacenter discovery is disabled, so use pushed datacenter options directly
+    send_closure(G()->connection_creator(), &ConnectionCreator::on_dc_options_update, dc_options);
     expire_time_ = Timestamp::now();
     save_config_expire(expire_time_);
     set_timeout_in(expire_time_.in());
@@ -1192,7 +1197,9 @@ void ConfigManager::process_config(tl_object_ptr<telegram_api::config> config) {
 
   OptionManager &options = *G()->get_option_manager();
 
-  // dc_options from the config are ignored; only built-in datacenter options are used
+  // Do not save dc_options in config, because it will be interpreted and saved by ConnectionCreator.
+  DcOptions dc_options(config->dc_options_);
+  send_closure(G()->connection_creator(), &ConnectionCreator::on_dc_options, std::move(dc_options));
 
   options.set_option_integer("recent_stickers_limit", config->stickers_recent_limit_);
   options.set_option_integer("channels_read_media_period", config->channels_read_media_period_);

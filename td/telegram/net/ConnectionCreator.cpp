@@ -1043,8 +1043,18 @@ void ConnectionCreator::on_dc_options(DcOptions new_dc_options) {
 }
 
 void ConnectionCreator::add_dc_options(DcOptions &&new_dc_options) {
-  // datacenter options received from the server or loaded from the database are ignored
   dc_options_set_.add_dc_options(get_default_dc_options(G()->is_test_dc()));
+#if !TD_EMSCRIPTEN  // FIXME
+  dc_options_set_.add_dc_options(std::move(new_dc_options));
+#endif
+}
+
+void ConnectionCreator::on_dc_options_update(DcOptions dc_options_update) {
+  // datacenter options pushed by the server take priority until the next successful help.getConfig
+  VLOG(connections) << "Add pushed " << dc_options_update;
+#if !TD_EMSCRIPTEN  // FIXME
+  dc_options_set_.add_dc_options(std::move(dc_options_update));
+#endif
 }
 
 void ConnectionCreator::on_dc_update(DcId dc_id, string ip_port, Promise<> promise) {

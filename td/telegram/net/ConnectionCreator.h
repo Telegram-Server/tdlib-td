@@ -58,6 +58,7 @@ class ConnectionCreator final : public NetQueryCallback {
   ~ConnectionCreator() final;
 
   void on_dc_options(DcOptions new_dc_options);
+  void on_dc_options_update(DcOptions dc_options_update);
   void on_dc_update(DcId dc_id, string ip_port, Promise<> promise);
   void on_pong(uint32 hash);
   void on_mtproto_error(uint32 hash);
